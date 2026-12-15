@@ -14,14 +14,13 @@ Read [`DESIGN.md`](DESIGN.md) for the full rationale. This file is what to *do*.
 
 | Path | What it gives you |
 |---|---|
-| `assets/catequese-ds.css` | **The complete source stylesheet** — tokens plus every component. Link this and you need nothing else. |
+| `assets/catequese-ds.css` | **The complete source stylesheet** — tokens plus every component. Link it only in standalone HTML artifacts; `frontend/` translates it (see How to use). |
 | `colors_and_type.css` | Portable colour + type foundations: the core six, accent/gold/state derivatives, four font stacks, the type scale, the type role classes, and an sRGB fallback block. |
 | `tokens.css` | Portable radius, spacing, elevation, layout widths, motion durations, the 44px touch floor, focus ring, reduced-motion guard. |
 | `DESIGN.md` | The system in ten sections, with the reasoning behind each rule. |
 | `preview/` | Ten focused review cards. `preview/index.html` is the launcher. |
 | `ui_kits/app/` | Six applied surfaces — attendance sheet, catechist dashboard, admin console, auth, component reference — all interactive. |
 | `assets/` + `build/` | Coat of arms (light/dark), favicon, PWA icon, runtime icon set, web app manifest. |
-| Root `*.html` | Ten preserved source screens, working and unmodified. |
 | `context/provenance.md` | Which source file each rule came from, plus known drift and declared gaps. |
 
 ## Source context
@@ -44,7 +43,6 @@ product's defining trait rather than an error state.
 **Use this skill for:**
 
 - Any new screen, module or component in the catechism product
-- Editing or extending the preserved source screens
 - Porting the language to another stack (Tailwind, CSS-in-JS, design tokens)
 - Any artifact that should read as part of this product — reports, emails, print
 
@@ -54,12 +52,15 @@ that would be new design work, not extraction).
 
 ## How to use
 
-1. **Link the stylesheet** — `assets/catequese-ds.css`. Do not re-declare tokens or restyle
-   components.
+1. **Know the target.** In `frontend/`, never import `assets/catequese-ds.css`: use the tokens
+   already in `frontend/src/styles.css` and the project's `.tsx` components, porting from
+   `reference-components/` what is missing. Class names below (`.btn-primary`, `.chip`, `.shell`)
+   then name the pattern to reproduce. In a standalone HTML artifact, link the stylesheet (§0).
 2. **Pick the shell** — `.auth`, `.appbar`, or `.shell`. See §2 below.
-3. **Copy from the nearest preserved screen** rather than starting blank. `chamada.html` for
-   a list with actions, `admin.html` for a console, `inscricao.html` for a multi-step form,
-   `login.html` for auth.
+3. **Start from the nearest applied surface** in `ui_kits/app/` rather than blank:
+   `attendance-sheet.html` for a list with actions, `shell-admin.html` for a console,
+   `shell-catechist.html` for a catechist page, `shell-auth.html` for auth. For forms, see
+   `preview/components-forms.html`.
 4. **Compose with the primitives** — `.stack`/`.row` families, `.card-flush` + `.panel-head`.
 5. **Write pt-BR copy** in the register described in §6.
 6. **Run the checklist** in §9 before shipping.
@@ -81,7 +82,7 @@ Six things that make output recognisably part of this system:
 6. **Every comparable number is mono tabular** (`.num`), which is what makes a 22-row
    attendance table's columns line up.
 
-## 0. Before writing anything
+## 0. Standalone HTML artifacts
 
 1. **Link the stylesheet, don't rewrite it.**
    ```html
@@ -95,10 +96,6 @@ Six things that make output recognisably part of this system:
 2. **Pick the shell first** — see §2. Picking the wrong one is the most expensive mistake.
 
 3. **Write in Brazilian Portuguese**, `<html lang="pt-BR">`. This is a pt-BR product.
-
-4. **Copy from a preserved screen.** The closest source file is a better starting point
-   than a blank page. `chamada.html` for a list-with-actions, `admin.html` for a console,
-   `inscricao.html` for a multi-step form, `login.html` for auth.
 
 ## 1. Tokens — the hard rules
 
@@ -195,7 +192,7 @@ Escape and scrim close it.
 ## 5. Brand
 
 - Coat of arms goes **inline as SVG** with `class="mark"` so it inherits tokens. Copy the
-  three-path markup from any preserved screen. Use `assets/*.svg` only where CSS custom
+  three-path markup from `ui_kits/app/shell-admin.html`. Use `assets/*.svg` only where CSS custom
   properties can't reach: favicon, PWA, email, print.
 - Over full ink, wrap in `.on-ink` (or use `.auth-aside`) and the field and cross invert
   automatically. The gold fillet stays in both.
