@@ -136,19 +136,16 @@ chmod +x scripts/backup.sh scripts/restore.sh
 
 ## 8. CI/CD (deploy automático)
 
-> **O GitHub Actions está bloqueado no nível da conta** (`renan-rmsantos-tech`):
-> qualquer disparo devolve `422 "Actions has been disabled for this user."`.
-> O repo está correto (`actions/permissions` → `enabled: true`, workflow `active`)
-> e não há saldo devedor — é restrição administrativa da conta, só o suporte do
-> GitHub levanta. O `.github/workflows/deploy.yml` fica no repo para quando voltar.
-> **Enquanto isso, o deploy oficial é o push-to-deploy abaixo.**
+O [workflow de deploy](../.github/workflows/deploy.yml) testa os PRs. Um push na `main` (inclusive por merge) ou um disparo manual publica após os testes. O job pede `deploy sspx-catechism` ao `ci-gate` por SSH. Confira o resultado no Actions e a resposta de `/api/health` para a revisão publicada.
 
-### Push-to-deploy (via `git push production main`)
+### Alternativa direta quando o Actions estiver indisponível
+
+Use `git push production main` apenas para uma publicação autorizada nesse cenário. Não repita um deploy já iniciado pelo Actions. Os passos abaixo configuram o hook desse caminho alternativo.
 
 O droplet recebe o push direto no clone que já existe. Não há repo bare separado:
 `receive.denyCurrentBranch=updateInstead` faz o git atualizar o work-tree no próprio
 push, e o hook `post-receive` reconstrói a stack. O `origin` (GitHub) continua
-intacto como hospedagem de código e como plano B (`git pull`).
+intacto como origem do fluxo automático.
 
 **Instalação no droplet — uma vez:**
 ```bash
@@ -171,7 +168,7 @@ caminho (`<repo>/.git/hooks/post-receive` → dois níveis acima) e lê o resto 
 — ver "Reaproveitando em outros projetos" abaixo.
 
 Deploys do mesmo projeto são serializados por `flock` (equivalente ao
-`concurrency: deploy-production` que o workflow do GitHub tinha); o lock é por
+`concurrency: deploy-production` do workflow do GitHub); o lock é por
 projeto, então projetos diferentes seguem publicando em paralelo.
 
 **Na sua máquina — uma vez:**
@@ -185,9 +182,8 @@ chmod +x .git/hooks/pre-push
 > deploy. O portão definitivo continua no Dockerfile, então quem não instalar o
 > hook ainda é protegido no `git push production main`.
 
-**No dia a dia:**
+**Somente no fluxo alternativo:**
 ```bash
-git push origin main       # hospeda o código no GitHub
 git push production main   # publica (build + testes + health check, com rollback)
 ```
 O log do build sai no seu terminal durante o push; o histórico fica em
@@ -195,7 +191,7 @@ O log do build sai no seu terminal durante o push; o histórico fica em
 
 ### Onde vive o portão de testes
 
-Não no hook — **dentro das imagens**, para que nada quebrado chegue a rodar:
+Além das verificações do Actions, os Dockerfiles executam os testes durante o build. Isso também protege a publicação pelo hook direto.
 
 | Imagem | Passo | Efeito da falha |
 |---|---|---|
@@ -203,12 +199,11 @@ Não no hook — **dentro das imagens**, para que nada quebrado chegue a rodar:
 | `infra/Caddy.Dockerfile` | `RUN npx vitest run` | build falha, imagem não é gerada |
 
 Como o `compose up -d --build` aborta, o container antigo **continua servindo**.
-Os testes de integração dão `t.Skip` sem `TEST_DATABASE_URL` — mesmo escopo que o
-CI antigo rodava.
+Sem `TEST_DATABASE_URL`, os testes de integração que dependem do banco são pulados.
 
-### Rollback automático
+### Rollback automático do hook direto
 
-O `post-receive` reverte sozinho se o build/testes falharem **ou** se
+O rollback descrito aqui vale apenas para o push direto. O `post-receive` reverte sozinho se o build/testes falharem **ou** se
 `deploy.healthUrl` não responder 200 através do Traefik em ~60s. Ele distingue os
 dois casos, e a diferença importa:
 
@@ -230,7 +225,7 @@ Projetos do droplet já usando este padrão (o `post-receive.sh` deve ser mantid
 | Projeto | Health URL | Portão de testes |
 |---|---|---|
 | `sspx-catechism` | `/api/health` | `RUN go test ./...` + `RUN npx vitest run` |
-| `sspx-donation` | `https://ajude-o-colegio-sao-jose.com/` | `RUN npm test` (383 testes) |
+| `sspx-donation` | `https://ajude-o-colegio-sao-jose.com/` | `RUN npm test` |
 
 O `scripts/post-receive.sh` é genérico. Para qualquer outro projeto compose do
 droplet, o roteiro é:
@@ -248,9 +243,8 @@ Pré-requisitos: repo já clonado no servidor, work-tree limpo (o `updateInstead
 recusa push com alteração pendente) e git ≥ 2.3.
 
 **Limitação conhecida:** o build roda na própria máquina de produção, competindo
-por CPU com as aplicações no ar (~60s para o frontend no droplet de 2 vCPU). É a
-diferença real em relação ao runner do GitHub, que buildava em outro lugar. Com
-poucos projetos é aceitável; se virarem muitos, vale um servidor de build.
+por CPU com as aplicações no ar (~60s para o frontend no droplet de 2 vCPU). O workflow também
+reconstrói as imagens no droplet. Se a carga crescer, avalie um servidor de build.
 
 ## 9. Evidências finais de produção
 Preencha este bloco durante o deploy real. Não marque a tarefa final como concluída
@@ -271,17 +265,17 @@ sem estes sinais.
 | Backup off-site *(opcional)* | `./scripts/backup.sh` envia `catechism-*.sql.gz.gpg` ao DO Spaces | |
 | Restore comprovado *(opcional)* | `./scripts/restore.sh <arquivo>` termina sem erro e app segue funcional | |
 | Cron ativo *(opcional)* | `crontab -l` contém o agendamento noturno e `/var/log/catechism-backup.log` registra sucesso | |
-| Deploy automático | `git push production main` conclui build+testes, health 200 e atualiza o droplet (§8) | |
+| Deploy automático | Workflow verde no SHA da `main` e `/api/health` com HTTP 200 (§8) | |
 
 ## Operação do dia a dia
-Todos no droplet, em `/opt/apps/projects/sspx-catechism`:
+Para os comandos no droplet, use `/opt/apps/projects/sspx-catechism`.
 
 | Ação | Comando |
 |---|---|
 | Ver logs | `docker compose -f compose.traefik.yaml logs -f api` |
 | Reiniciar | `docker compose -f compose.traefik.yaml restart api` |
 | Status | `docker compose -f compose.traefik.yaml ps` |
-| Atualizar | `git push production main` da sua máquina (§8); no droplet, `git pull && docker compose -f compose.traefik.yaml up -d --build` |
+| Atualizar | Publicação pela `main` ou, em contingência, pelo hook direto (§8) |
 | Log dos deploys | `tail -f ~/deploy-sspx-catechism.log` |
 | Backup manual | `./scripts/backup.sh` |
 | Restaurar | `./scripts/restore.sh <arquivo>` |
